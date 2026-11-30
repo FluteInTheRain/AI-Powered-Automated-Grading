@@ -817,12 +817,24 @@ nộp thật của sinh viên.
     (0.4). Nguyên nhân là đề không nêu độ phức tạp mong đợi và schema đặt kết
     luận trước phần giải thích. Đã sửa (nêu kỳ vọng và cách làm trước, kết
     luận sau cùng, thêm bước Python sửa kết luận tự mâu thuẫn) và xác nhận
-    trên một bài nộp thật (0.4 lên 1.0). Đây là \textbf{một} ca, chưa phải
-    phép đo trên cả bộ dữ liệu.
+    trên một bài nộp thật (0.4 lên 1.0). Ngày 2026-11-30 đã đo lại trên cả 65
+    bài (mô hình triển khai \texttt{qwen2.5-coder-32b-instruct}, một lượt mỗi
+    bài; 62 bài được LLM chấm, 3 bài còn lại có tỉ lệ đạt 0 nên bị ép về 0):
+    \texttt{efficiency} khớp nhãn tự gán 56/62 bài (90\%, Spearman
+    $\rho=0.70$). 6 bài lệch đều là chấm 0.4 trong khi nhãn là 1.0 hoặc 0.5,
+    trong đó 4 bài là cách làm chậm có chủ đích và 2 bài là bài sai hoàn
+    toàn, nên phần lệch này một phần do nhãn đơn người chấm, không riêng do
+    mô hình. Nhãn \texttt{code\_style} chỉ khớp 48\% ($\rho=0.19$), và
+    đây là kết quả đo một lượt, chưa lặp lại.
   \item Kiểm tra \texttt{edge\_case\_handling} có lúc liệt kê các trường hợp mà
     code thật ra xử lý đúng (mảng rỗng, phần tử đầu tiên) và cùng một lỗi có
     thể bị trừ điểm đồng thời ở \texttt{correctness} lẫn
-    \texttt{edge\_case\_handling}. Chưa được xử lý.
+    \texttt{edge\_case\_handling}. Chưa được xử lý. Phép đo ngày 2026-11-30:
+    trong 62 bài được LLM chấm, 28 bài bị trừ ở cả hai tiêu chí; trong 33 bài
+    qua hết test, 12 bài vẫn bị \texttt{edge\_case\_handling}$<1$ (11 bài
+    đạt 0.75, 1 bài đạt 0.5). Điểm của kiểm tra này chỉ có 4 mức rời rạc nên
+    độ khớp tuyệt đối với nhãn (liên tục, tính từ tỉ lệ qua test) chỉ 42\%;
+    tương quan hạng $\rho=0.68$.
   \item Nhiều số liệu lưu trữ có trước các bản sửa: số liệu 1.5B được lưu
     trước khi sửa công thức \texttt{edge\_case\_handling}, và $\rho=0.88$
     được tính trước khi \texttt{pipeline.grade()} ép các tiêu chí ngoài

@@ -231,16 +231,22 @@ Picked for depth, not for more screens. Each item says what the finished work le
 
 ## Open items (noted 2026-11-27, not scheduled)
 
-- [ ] **Check the first daily canary run.** The Cron runs at 03:17 UTC; from 2026-11-28 read the "Độ ổn định" table
-  on `/teacher/admin` (or `canary_runs` in D1). A `LỆCH` row means score or raw LLM responses differ from the baseline.
-  Also decide whether the style score change seen on 2026-11-27 (0.6 to 1.0 on a resubmission whose code may have
-  differed) was nondeterminism or a different input.
+- [x] **Check the first daily canary run (verified 2026-11-30).** Queried `canary_runs` in remote D1: 3 consecutive
+  daily runs (`2026-11-28`, `2026-11-29`, `2026-11-30` at `03:17 UTC`) all `status='ok'` with identical score `90.25`,
+  identical `sub_scores` and identical SHA-256 fingerprint on `@cf/qwen/qwen2.5-coder-32b-instruct`. The 2026-11-27
+  `P04_binary_search` style change (`0.6` -> `1.0`) was two different inputs (`code_len` 331 vs 299), not nondeterminism.
 - [ ] **Edge-case check overlaps with correctness.** One loop bug is penalised twice (correctness and
   `edge_case_handling`), and the check can list cases the code handles (observed: "Empty array", "first element" for a
   binary search that handles both). Whether to separate the two is a design decision; changing the prompt needs a
-  measurement on the live model first, which needs a Workers AI API token (the `wrangler` OAuth token was not used).
-- [ ] **Efficiency fix only confirmed on one submission.** Re-measure over the whole dataset (`experiments/`) once a
-  Workers AI token is available, then report it in the Limitations section instead of "one case".
+  measurement on the live model first. Measured 2026-11-30 (see above): 28/62 judged samples are penalised in both
+  `correctness` and `edge_case_handling`; 12 of the 33 all-tests-pass samples still get `edge_case_handling` < 1. Evidence
+  is in, the design decision is not.
+- [x] **Efficiency fix re-measured over the whole dataset (2026-11-30).** `experiments/remeasure_live.py` on live
+  `@cf/qwen/qwen2.5-coder-32b-instruct`, 65 samples, 0 failures, 62 judged by the LLM (3 skipped by the zero-pass rule).
+  `efficiency` matches the single-rater label on 56/62 (90%, Spearman 0.70); the 6 mismatches are all live 0.4 vs label
+  1.0/0.5 (4 intentionally slow solutions, 2 wrong-completely samples), so part of the gap is label noise. `code_style`
+  agrees only 48% (rho 0.19). Final score vs label rho 0.93 (n=65). Single run per sample; raw in
+  `results/remeasure_live_full.json` (gitignored). Limitations section updated.
 - [x] Appeals review minors (see the T6.4 notes in the work-log): distinguish an R2 read failure from "no data" in
   `readAudit` and log it, log the cron's expired count, show "adjusted to X" to the student, rate-limit appeals by
   IP + receipt, `DecisionForm` should refresh on a 409, rename the "pipeline"/"ai" labels in the score history.
