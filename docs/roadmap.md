@@ -158,9 +158,8 @@ source of truth for project status, not a one-off plan to read once.
   code_style / edge_case_handling) with their exact scoring formulas from
   `src/grader/rubric_checks.py`/`schemas.py`, code-side aggregation
   formula, model/serving choice, and the pilot dataset's annotation-source
-  caveat table from `data/script.md`. Needs a Vietnamese-capable LaTeX
-  toolchain (XeLaTeX/LuaLaTeX + polyglossia) — not installed on this
-  machine, so not yet compiled/verified to build.
+  caveat table from `data/script.md`. Compiled with XeLaTeX on
+  2026-11-27 (see T5.4).
 
 - [x] **T5.3 — Experiments + results sections.**
   Added as two new chapters in `docs/report/latex/main.tex`
@@ -173,8 +172,8 @@ source of truth for project status, not a one-off plan to read once.
   Carried forward verbatim: the T1.x manual-testing inconsistency caveat,
   the single-rater efficiency/code_style label caveat, and the "Open items"
   note that ρ=0.88 predates the `pipeline.grade()` zero-credit-on-fail fix
-  (3/65 samples affected, not yet rerun). Not compiled/verified to build —
-  same missing XeLaTeX/LuaLaTeX+polyglossia toolchain issue as T5.2.
+  (3/65 samples affected, not yet rerun). Compiles with XeLaTeX (verified
+  2026-11-27, see T5.4).
 
 - [x] **T5.4 — Limitations section (2026-11-27).**
   `\section{Hạn chế}` in `docs/report/latex/main.tex` (label `sec:limitations`): single-rater labels,
