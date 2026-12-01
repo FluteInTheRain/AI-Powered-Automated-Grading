@@ -249,7 +249,13 @@ Picked for depth, not for more screens. Each item says what the finished work le
   `results/remeasure_live_full.json` (gitignored). Limitations section updated.
 - [ ] **`code_style` agrees poorly with the labels (found 2026-11-30).** Live run on 62 judged samples: 48% exact, Spearman
   0.19; 21 samples live 0.6 vs label 1.0 (the live check is stricter), 4 live 0.6 vs label 0.2. Labels are single-rater, so
-  first decide which side is wrong (read a few mismatches in `results/remeasure_live_full.json`) before touching the prompt.
+  first decide which side is wrong before touching the prompt. Read 6 mismatches on 2026-12-01: the label side looks
+  wrong in at least some cases (clean 1.0 on `return s.upper()` and on `return list(range(1, n + 1))`, i.e. code that does
+  not solve the task; the rater seems to have defaulted tiny code to 1.0). The live side looks arguable in others
+  (`medium` for short, readable code such as `sorted(s.lower().replace(" ", ""))` with param `s`; the prompt names
+  "vague single-letter names" as a medium weakness, which catches conventional `s`/`n`). One live miss is real:
+  `P01_two_sum__S2` (cramped 1-space indent) got `medium`, label `poor`. Not enough to change the prompt from 6 samples;
+  next step is an independent look at ~10 mismatches (T3.2 territory).
 - [x] Appeals review minors (see the T6.4 notes in the work-log): distinguish an R2 read failure from "no data" in
   `readAudit` and log it, log the cron's expired count, show "adjusted to X" to the student, rate-limit appeals by
   IP + receipt, `DecisionForm` should refresh on a 409, rename the "pipeline"/"ai" labels in the score history.
