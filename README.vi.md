@@ -203,7 +203,7 @@ thiết kế khiếu nại và phần quan sát nằm cạnh đó trong `docs/su
 ```
 src/grader/        Grading pipeline: sandbox, LLM checks, schemas, aggregation, feedback
 prompts/           One narrowly scoped prompt per rubric dimension (+ ablation baselines)
-experiments/       Consistency test, ablation, metrics
+experiments/       Consistency test, ablation, live re-measure over the dataset, metrics
 data/              Pilot dataset source (problems.py), its generator (build_dataset.py), and bank_extra/ (50 bank-only problems)
 configs/           Model and serving settings that affect determinism
 app-worker/        Teacher app: TypeScript Worker (Hono, D1, Queues, Durable Objects, R2)
@@ -353,12 +353,16 @@ chấp nhận khi dùng gói Free nằm trong
   server. Cả hai đều chưa đủ an toàn cho kỳ thi quan trọng với code không tin cậy.
 - **Khiếu nại còn hẹp.** Giáo viên chỉ đổi được điểm bằng cách quyết định một khiếu nại; chưa có chấm lại độc lập.
   Tỉ lệ đảo điểm trên trang người phát triển là tín hiệu có thiên lệch do một người đánh giá.
-- **Bài chuẩn mới chạy.** Bài chuẩn kiểm tra độ ổn định hằng ngày được deploy ngày 2026-11-27 và lần chạy theo lịch đầu tiên đến hạn ngày 2026-11-28,
-  nên chưa có lịch sử để trích. Điểm style từng đổi giữa hai lần nộp ngày 2026-11-27, và chưa biết đó là do không ổn
-  định hay do code đầu vào khác nhau.
-- **Kiểm tra edge case và hiệu năng.** Một lỗi vòng lặp có thể bị trừ điểm hai lần (đúng sai và
-  `edge_case_handling`), và kiểm tra edge case đôi khi liệt kê cả những trường hợp code đã xử lý. Mâu thuẫn trong
-  kiểm tra hiệu năng được sửa ngày 2026-11-27 và mới được xác nhận trên một bài nộp, chưa đo trên cả bộ dữ liệu.
+- **Lịch sử bài chuẩn còn ngắn.** Bài chuẩn kiểm tra độ ổn định hằng ngày được deploy ngày 2026-11-27. Ba lần chạy
+  đầu (2026-11-28 đến 2026-11-30) cho điểm và dấu vân tay giống hệt nhau, tức mới có ba điểm dữ liệu, chưa phải một
+  chuỗi dài. Điểm style đổi ngày 2026-11-27 là do hai đoạn code đầu vào khác nhau (331 và 299 ký tự), không phải do
+  không ổn định.
+- **Kiểm tra edge case, hiệu năng và phong cách code.** Một lượt chạy trực tiếp trên cả 65 bài với model 32B đang
+  deploy (2026-11-30, mỗi bài một lần gọi, nhãn do một người gán) cho thấy: `efficiency` khớp nhãn ở 56 trên 62 bài
+  được LLM chấm (Spearman 0.70), và một phần 6 bài lệch là do nhãn nhiễu. `edge_case_handling` trừ điểm trùng với
+  `correctness` ở 28 trên 62 bài, và 12 trong 33 bài qua hết test vẫn bị mất điểm edge case. `code_style` chỉ khớp
+  nhãn ở 48% số bài (Spearman 0.19); có chỗ nhãn sai, có chỗ check có vẻ quá nghiêm. Việc có tách edge case khỏi
+  đúng sai hay không vẫn chưa quyết định.
 - **Sức chứa của gói Free.** Workers AI cho 10.000 Neurons mỗi ngày và chấm một câu tốn khoảng 100, nên app giáo viên
   chấm được khoảng 100 câu mỗi ngày: tức khoảng 20 học sinh với bài thi 5 câu. Một lớp 30 người dùng 150% hạn mức,
   và những học sinh nộp sau khi hết hạn mức sẽ có các câu bị lỗi và không có điểm cho đến lần đặt lại lúc 00:00 UTC.
@@ -388,9 +392,9 @@ Báo cáo luận văn có phần hạn chế đầy đủ hơn, bằng tiếng V
 Các giai đoạn nghiên cứu đã xong. App giáo viên đã được deploy với đăng nhập, danh mục đề, bài thi có trọng số
 riêng, chấm nền, giới hạn tần suất, nhật ký chấm, khiếu nại, thống kê cho giáo viên, trang người phát triển và AI
 Gateway. Từ đó app có thêm xuất CSV, tín hiệu bài giống nhau, nhập đề hàng loạt, kiểm tra bộ test, trang độ khó thực
-tế và công tắc tắt tính năng, còn kho đề lên 66 đề. GitHub Actions tự deploy sau mỗi lần push lên `main`. Còn mở: xem
-các lần chạy bài chuẩn đầu tiên, đo thời gian kiểm tra bộ test trên môi trường thật, mở file CSV bằng Excel thật, và
-đo lại bản sửa kiểm tra hiệu năng trên cả bộ dữ liệu khi có token Workers AI. Lịch sử theo từng task và các việc còn
+tế và công tắc tắt tính năng, còn kho đề lên 66 đề. GitHub Actions tự deploy sau mỗi lần push lên `main`. Còn mở: quyết
+định về edge case so với đúng sai, nhờ người độc lập xem các bài `code_style` bị lệch, đo thời gian kiểm tra bộ test
+trên môi trường thật, mở file CSV bằng Excel thật, và chạy lại ablation vì số liệu của nó có trước quy tắc cho 0 điểm. Lịch sử theo từng task và các việc còn
 mở nằm trong [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Tài liệu

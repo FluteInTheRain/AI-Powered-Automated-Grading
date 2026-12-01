@@ -205,7 +205,7 @@ the appeals and observability designs are next to it in `docs/superpowers/specs/
 ```
 src/grader/        Grading pipeline: sandbox, LLM checks, schemas, aggregation, feedback
 prompts/           One narrowly scoped prompt per rubric dimension (+ ablation baselines)
-experiments/       Consistency test, ablation, metrics
+experiments/       Consistency test, ablation, live re-measure over the dataset, metrics
 data/              Pilot dataset source (problems.py), its generator (build_dataset.py), and bank_extra/ (50 bank-only problems)
 configs/           Model and serving settings that affect determinism
 app-worker/        Teacher app: TypeScript Worker (Hono, D1, Queues, Durable Objects, R2)
@@ -355,12 +355,15 @@ design and the risks accepted for the Free plan are in
   is hardened for untrusted, high-stakes exams.
 - **Appeals are narrow.** A teacher can change a score only by deciding an appeal; there is no standalone regrade.
   The overturn rate on the developer page is a selection-biased, single-rater signal.
-- **The canary is new.** The daily determinism canary was deployed on 2026-11-27 and its first scheduled run was due on 2026-11-28,
-  so there is no run history to cite yet. One style score changed between two submissions on 2026-11-27, and it is not known
-  whether that was nondeterminism or different input code.
-- **Edge-case and efficiency checks.** One loop bug can be penalised twice (correctness and `edge_case_handling`), and
-  the edge-case check sometimes lists cases the code does handle. An efficiency-check contradiction was fixed on
-  2026-11-27 and confirmed on one submission only, not over the dataset.
+- **The canary history is short.** The daily determinism canary was deployed on 2026-11-27. Its first three runs
+  (2026-11-28 to 2026-11-30) gave identical scores and fingerprints, which is three data points, not a long record. The
+  style score change seen on 2026-11-27 came from two different input codes (331 vs 299 characters), not from nondeterminism.
+- **Edge-case, efficiency and style checks.** One live run over all 65 samples on the deployed 32B model (2026-11-30,
+  one call per sample, single-rater labels) found: `efficiency` matches the label on 56 of 62 judged samples (Spearman
+  0.70), and part of the 6 misses is label noise. `edge_case_handling` penalises a bug that `correctness` already
+  penalised in 28 of 62 samples, and 12 of the 33 samples that pass every test still lose edge-case points. `code_style`
+  agrees with its labels on only 48% of samples (Spearman 0.19); the labels look wrong in some cases and the check is
+  arguably too strict in others. Whether to separate edge-case from correctness is still undecided.
 - **Free plan capacity.** Workers AI allows 10,000 Neurons a day and one graded question costs about 100, so the
   teacher app grades about 100 questions a day: roughly 20 students on a 5-question exam. A class of 30 would use 150%
   of the allowance, and the students past the limit end with failed questions and no score until the next reset at
@@ -392,8 +395,9 @@ The research phases are finished. The teacher app is deployed with login, a prob
 background grading, rate limiting, the audit log, appeals, teacher statistics, the developer page and AI Gateway.
 Since then it gained CSV export, a similarity signal, bulk import, a test-suite check, an observed-difficulty page and
 kill switches, and the bank grew to 66 problems. GitHub Actions deploys it on every push to `main`. Still open:
-checking the first daily canary runs, timing the test-suite check live, opening the CSV in a real Excel, and
-re-measuring the efficiency fix over the whole dataset once a Workers AI token is available. The task-by-task history and open items
+the design decision on edge-case versus correctness, an independent look at the `code_style` mismatches, timing the
+test-suite check live, opening the CSV in a real Excel, and re-running the ablation, whose numbers predate the
+zero-credit rule. The task-by-task history and open items
 are in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Documentation
