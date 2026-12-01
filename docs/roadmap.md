@@ -247,6 +247,9 @@ Picked for depth, not for more screens. Each item says what the finished work le
   1.0/0.5 (4 intentionally slow solutions, 2 wrong-completely samples), so part of the gap is label noise. `code_style`
   agrees only 48% (rho 0.19). Final score vs label rho 0.93 (n=65). Single run per sample; raw in
   `results/remeasure_live_full.json` (gitignored). Limitations section updated.
+- [ ] **`code_style` agrees poorly with the labels (found 2026-11-30).** Live run on 62 judged samples: 48% exact, Spearman
+  0.19; 21 samples live 0.6 vs label 1.0 (the live check is stricter), 4 live 0.6 vs label 0.2. Labels are single-rater, so
+  first decide which side is wrong (read a few mismatches in `results/remeasure_live_full.json`) before touching the prompt.
 - [x] Appeals review minors (see the T6.4 notes in the work-log): distinguish an R2 read failure from "no data" in
   `readAudit` and log it, log the cron's expired count, show "adjusted to X" to the student, rate-limit appeals by
   IP + receipt, `DecisionForm` should refresh on a 409, rename the "pipeline"/"ai" labels in the score history.
