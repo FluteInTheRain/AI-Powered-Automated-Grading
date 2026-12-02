@@ -73,7 +73,7 @@ Verdicts describe the production path (the sandbox Worker). "Local" means `grade
 | 19 | Background thread that outlives the call | low | persistent load | None (xfail) | Open |
 | 20 | Denial of service by many submissions | medium | grading stops | Per attempt rate limit of 30 per minute, Turnstile on attempt start, 20,000 character cap, one submit at a time per attempt, 3 queue retries (`app-worker/src/routes/student.ts:107,114,162`). Free plan Neuron cap of about 100 graded submits a day still stops grading, with no cost | Partial |
 | 21 | Learn hidden cases from the submit result | high | answer leak | The result lists failed hidden cases with expected values. Not a sandbox bug, but it defeats the split above (`worker/README.md`, "Known limitations") | Open |
-| 22 | Prompt injection in code comments, aimed at the LLM checks | medium | inflated style or efficiency score | Correctness never uses the LLM, checks are one prompt per dimension with JSON schema output. Not tested here | Partial |
+| 22 | Prompt injection in code comments, aimed at the LLM checks | medium | inflated style or efficiency score | Correctness never uses the LLM, checks are one prompt per dimension with JSON schema output. Code-block breakout is closed and tested (`tests/test_prompt_injection.py`); instructions inside the block are not measured yet (`docs/prompt-injection.md`) | Partial |
 
 Totals: 8 mitigated, 8 partial, 6 open.
 

@@ -168,6 +168,8 @@ export async function gradedResult(db: D1Database, submissionId: string) {
   const d = JSON.parse(row.detail);
   return {
     score: row.score, sub_scores: d.sub_scores_0_to_1,
+    // The criteria and feedback below are the AI's first grade (revision 0). When an appeal changed the score, say so.
+    ai_score: d.final_score_0_to_100 as number, adjusted: row.score !== d.final_score_0_to_100,
     tests: { passed: d.execution_result.pass_count, total: d.execution_result.total },
     feedback: d.feedback ?? null,
   };

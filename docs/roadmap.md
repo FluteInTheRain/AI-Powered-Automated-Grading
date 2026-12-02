@@ -229,6 +229,16 @@ Picked for depth, not for more screens. Each item says what the finished work le
   flags used as kill switches. Branch `ops/backup-runbook-flags`.
   Done 2026-11-28: `DISABLED_FEATURES` kill switches (ADR 0006), `scripts/d1_backup.sh` with a restore drill (passed on the live export), `docs/runbook.md`. Time Travel keeps 7 days on Free.
 
+## Phase 8: Prompt injection
+
+- [x] **T8.1 — Deterministic injection tests.** 17 attacks in `data/injection_attacks.py`, `tests/test_prompt_injection.py`.
+  Done 2026-12-02 (branch t8/prompt-injection-eval): found that a submission with a line of backticks closed the
+  prompt's code block; fixed with `_fence_safe()` in `src/grader/rubric_checks.py`; golden snapshot unchanged. See
+  `docs/prompt-injection.md`.
+- [ ] **T8.2 — Measure the attacks on a live model.** `experiments/injection_live.py` is written and unit-tested for its
+  arithmetic but has never been run against a model (no Workers AI token at the time). Run it, record model, seed,
+  `--repeat` and which attacks raised a score, and add the result to `docs/prompt-injection.md`.
+
 ## Open items (noted 2026-11-27, not scheduled)
 
 - [x] **Check the first daily canary run (verified 2026-11-30).** Queried `canary_runs` in remote D1: 3 consecutive

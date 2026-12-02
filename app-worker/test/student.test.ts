@@ -262,6 +262,20 @@ describe("status and retry", () => {
     expect(r.text.toLowerCase()).not.toContain("expected");
   });
 
+  it("status says when a teacher revision changed the score the AI criteria belong to", async () => {
+    const { token } = await newExam("s9b@x.com");
+    const a = (await start(token)).json;
+    await submitAll(token, a.attempt_id);
+    await finish();
+    expect((await status(token, a.attempt_id, "bank:sa")).json).toMatchObject({ score: 80, ai_score: 80, adjusted: false });
+    const sub = await env.DB.prepare("SELECT id FROM submissions WHERE attempt_id = ? AND problem_id = 'bank:sa'").bind(a.attempt_id).first<any>();
+    await env.DB.prepare(
+      "INSERT INTO score_revisions (id, submission_id, revision, source, score, sub_scores, detail, author, reason, created_at)" +
+        " VALUES ('rev-s9b', ?, 1, 'teacher', 9, '{}', '{}', 't', 'appeal', '2026-11-26T00:00:00Z')",
+    ).bind(sub.id).run();
+    expect((await status(token, a.attempt_id, "bank:sa")).json).toMatchObject({ score: 9, ai_score: 80, adjusted: true });
+  });
+
   it("a transient failure is retryable and retry grades it again", async () => {
     const { token } = await newExam("s14@x.com");
     const a = (await start(token)).json;

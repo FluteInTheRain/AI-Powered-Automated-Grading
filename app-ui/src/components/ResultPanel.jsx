@@ -2,7 +2,7 @@
 // ({ score, sub_scores, tests: { passed, total }, feedback }); no per-case errors are ever shown.
 export default function ResultPanel({ result }) {
   if (!result) return null
-  const { sub_scores: scores, score, tests, feedback } = result
+  const { sub_scores: scores, score, tests, feedback, adjusted, ai_score: aiScore } = result
 
   return (
     <div className="result-panel">
@@ -10,6 +10,13 @@ export default function ResultPanel({ result }) {
         <span className="final-score-label">Final score</span>
         <span className="final-score-value">{score.toFixed(1)} / 100</span>
       </div>
+
+      {adjusted && (
+        <p className="score-adjusted">
+          Giáo viên đã điều chỉnh điểm sau khiếu nại. AI chấm {aiScore.toFixed(1)} / 100; các tiêu chí và nhận xét bên dưới là
+          của lần AI chấm đầu.
+        </p>
+      )}
 
       <div className="score-grid">
         {Object.entries(scores).map(([key, val]) => (
