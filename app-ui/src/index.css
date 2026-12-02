@@ -172,6 +172,7 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--red); }
 .score-card-value { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .exec-detail h3, .feedback-section h3 { font-size: 16px; margin: 10px 0 6px; color: var(--text); }
 .exec-detail p { margin: 0; }
+.score-adjusted { margin: 0 0 10px; font-size: 13px; color: var(--muted, var(--text)); }
 .feedback-summary { margin: 0 0 10px; }
 .feedback-issue-list { list-style: none; margin: 0; padding: 0; }
 .feedback-issue { padding: 12px 0; border-top: 1px solid var(--line); }
