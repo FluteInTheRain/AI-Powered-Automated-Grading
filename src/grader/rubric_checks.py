@@ -5,6 +5,7 @@ replaces a single free-form "give me a score 0-100" prompt.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,13 @@ def _load_prompt(name: str) -> str:
     return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8")
 
 
+def _fence_safe(code: str) -> str:
+    """Student text goes inside a ```python block of the prompt. A run of three or more backticks in it would
+    close that block early and let the rest read as the prompt's own instructions, so such a run is spaced out
+    ('```' -> '` ` `'). Ordinary Python has no such run; the sandbox still runs the original, unchanged code."""
+    return re.sub(r"`{3,}", lambda m: " ".join(m.group()), code)
+
+
 def _same_complexity(a: str, b: str) -> bool:
     """Case- and whitespace-insensitive equality of two complexity strings ('O(log n)' == ' o(log  N) ')."""
     squash = lambda t: "".join(t.lower().split())
@@ -37,7 +45,7 @@ def check_efficiency(client: LLMClient, statement: str, submission_code: str) ->
     the score (e.g. observed_pattern) — callers that only need the number can
     ignore it, but discarding it entirely (as an earlier version of this
     function did) means nothing downstream can explain the score."""
-    prompt = _load_prompt("efficiency").format(statement=statement, submission_code=submission_code)
+    prompt = _load_prompt("efficiency").format(statement=statement, submission_code=_fence_safe(submission_code))
     result: EfficiencyCheck = client.structured_call(
         system_prompt="You are a precise, terse grading assistant. Output only valid JSON.",
         user_prompt=prompt,
@@ -51,7 +59,7 @@ def check_efficiency(client: LLMClient, statement: str, submission_code: str) ->
 
 
 def check_code_style(client: LLMClient, submission_code: str) -> tuple[float, StyleCheck]:
-    prompt = _load_prompt("code_style").format(submission_code=submission_code)
+    prompt = _load_prompt("code_style").format(submission_code=_fence_safe(submission_code))
     result: StyleCheck = client.structured_call(
         system_prompt="You are a precise, terse grading assistant. Output only valid JSON.",
         user_prompt=prompt,
@@ -64,7 +72,7 @@ def check_edge_case_handling(
     client: LLMClient, statement: str, submission_code: str, rubric_weight: float
 ) -> tuple[float, EdgeCaseCheck]:
     prompt = _load_prompt("edge_case_handling").format(
-        statement=statement, submission_code=submission_code, rubric_edge_case_weight=rubric_weight
+        statement=statement, submission_code=_fence_safe(submission_code), rubric_edge_case_weight=rubric_weight
     )
     result: EdgeCaseCheck = client.structured_call(
         system_prompt="You are a precise, terse grading assistant. Output only valid JSON.",
