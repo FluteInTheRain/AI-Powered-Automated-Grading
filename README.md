@@ -370,8 +370,8 @@ design and the risks accepted for the Free plan are in
   00:00 UTC. Queue operations, D1 writes and requests allow hundreds to thousands of students a day, so the AI
   allowance is the first limit. Measured on the live app on 2026-12-28 with no failed request: 50 web requests
   per second (p95 192 ms), 20 real grades at once (8 to 13 s each), and a class of 30 sitting one exam (150 questions,
-  30 of them graded by AI, submit p95 1.2 s). Students then waited about 54 s for a score because the queue consumer
-  ramps up slowly; the fix is measured locally only so far. See [`docs/load-test.md`](docs/load-test.md) and
+  30 of them graded by AI, submit p95 1.2 s). Students first waited about 54 s for a score because the queue consumer
+  ramps up slowly; after a fix the median was 26 s (20 AI answers instead of 30), and 2.4 s for a blank answer. See [`docs/load-test.md`](docs/load-test.md) and
   [ADR 0009](docs/adr/0009-free-plan-capacity-and-load-test.md) for the model, the runs and the fallback plan.
 - **Free plan.** Everything runs on the Cloudflare Free plan, so daily request, query and operation caps apply, rate
   limit counts are per location and approximate, and the Access user cap was not confirmed from the docs. The apps are

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // One class sits an exam on the LIVE teacher-app: start, submit together, poll as the exam page does, wait for scores.
-// Every student answers ONE of the 5 questions for real and leaves 4 blank (blank answers use no AI), so 30 students
-// cost 30 real grades (about 3,000 Neurons) but 150 queue messages.
+// Every student answers ONE of the 5 questions for real and leaves 4 blank (blank answers use no AI and skip the queue), so 30 students
+// cost 30 real grades (about 3,500 Neurons).
 //
-//   LOADTEST_KEY=... node scripts/live_exam_test.mjs --live
+//   LOADTEST_KEY=... node scripts/live_exam_test.mjs --live              (--real 20: only 20 students answer a question)
 //   LOADTEST_KEY=... node scripts/live_exam_test.mjs --base http://127.0.0.1:8799 --persist-to DIR   (local rehearsal)
 //
 // The key must equal the LOADTEST_KEY secret of the Worker (app-worker/src/loadtest_key.ts): set it before, delete it after.
@@ -28,6 +28,10 @@ if (!live && !opt("--persist-to")) throw new Error("--base needs --persist-to");
 const key = process.env.LOADTEST_KEY;
 if (!key || key.length < 32) throw new Error("set LOADTEST_KEY (32 characters or more)");
 
+// Fewer real answers when little of the daily AI allowance is left; the other students hand in a blank exam.
+const REAL = Number(opt("--real") ?? STUDENTS);
+if (!Number.isInteger(REAL) || REAL < 1 || REAL > STUDENTS) throw new Error(`--real takes 1 to ${STUDENTS}`);
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 const id = () => randomBytes(16).toString("hex");
@@ -48,7 +52,7 @@ async function call(method, path, body, headers = {}) {
   }
 }
 
-const report = { started_at: new Date().toISOString(), base, students: STUDENTS, questions: QUESTIONS };
+const report = { started_at: new Date().toISOString(), base, students: STUDENTS, real_answers_planned: REAL, questions: QUESTIONS };
 const bank = d1(`SELECT id, reference_solution FROM problems WHERE visibility = 'system' ORDER BY id LIMIT ${QUESTIONS}`);
 if (bank.length !== QUESTIONS) throw new Error(`the bank has ${bank.length} problems, need ${QUESTIONS}`);
 
@@ -70,14 +74,14 @@ async function student(i) {
   starts.push({ ok: s.status === 200, ms: s.ms, why: s.why });
   if (s.status !== 200) return;
   const path = `/api/exam/${token}/attempts/${s.json.attempt_id}`;
-  const real = bank[i % QUESTIONS];
+  const real = i < REAL ? bank[i % QUESTIONS] : null;
   await sleep(submitFrom + Math.random() * SUBMIT_MS - at());
-  const r = await call("POST", `${path}/submit`, { answers: { [real.id]: real.reference_solution } });
+  const r = await call("POST", `${path}/submit`, { answers: real ? { [real.id]: real.reference_solution } : {} });
   submits.push({ ok: r.status === 202, ms: r.ms, why: r.why });
   if (r.status !== 202) return;
   const accepted = at();
   await Promise.all(bank.map(async (p) => {
-    const kind = p.id === real.id ? "real" : "blank";
+    const kind = p.id === real?.id ? "real" : "blank";
     for (;;) {
       await sleep(POLL_MS);
       const q = await call("GET", `${path}/questions/${encodeURIComponent(p.id)}/status`);
