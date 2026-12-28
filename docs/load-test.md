@@ -4,7 +4,7 @@ Task T7.2. The question: what happens when 30 students submit one exam at the sa
 
 Short answer: the daily Workers AI allowance of 10,000 Neurons is the first limit hit. A 5-question exam costs about 500 Neurons per student, so the app grades about 20 students per day, and a class of 30 does not fit. Everything else (queries, subrequests, queue operations, requests) has at least 30 times more room.
 
-Sections 1 to 5 were not measured on the live deployment: no load was sent to any workers.dev URL and no wrangler command touched the live account. Section 6 (2026-12-28) is a live run. The local runs use a fake grader and say nothing about Workers AI, real grading time or Cloudflare's network.
+Sections 1 to 5 were not measured on the live deployment: no load was sent to any workers.dev URL and no wrangler command touched the live account. Sections 6 and 7 (2026-12-28) are live runs. The local runs use a fake grader and say nothing about Workers AI, real grading time or Cloudflare's network.
 
 ## 1. Capacity model
 
@@ -202,9 +202,32 @@ Real grading on `grading` (public submit route, same correct `two_sum` answer ea
   confirms the estimate in section 1 and the ceiling of about 100 graded questions a day.
 - CPU of `grading`: 93 ms at the median and 553 ms at p99, over the documented 10 ms, with no request cut off.
 
-Not covered: the queue and submit path of `teacher-app` (Turnstile), more than 20 grades at once, other problems or
+Not covered: the queue and submit path of `teacher-app` (see section 7), more than 20 grades at once, other problems or
 wrong answers, an empty AI allowance, and long runs. The 144 AI calls stayed under 300 per minute, so throttling was not
 tested.
+
+## 7. Live run of a whole class, 2026-12-28
+
+`node scripts/live_exam_test.mjs --live`: 30 students on `teacher-app` start over 20 s, submit within 5 s and poll every
+2 s. Each answers one of 5 questions and leaves 4 blank, so 150 messages reach the queue but only 30 need AI.
+
+| Step | Count | Failed | p50 | p95 | max |
+|---|---|---|---|---|---|
+| Start | 30 | 0 | 0.65 s | 0.76 s | 1.0 s |
+| Submit | 30 | 0 | 0.61 s | 1.2 s | 1.5 s |
+| Status poll (peak 99 per second) | 3,263 | 0 | 0.17 s | 0.42 s | 0.63 s |
+| Wait for the score, answered question | 30 | 0 | 54 s | 66 s | 66 s |
+| Wait for the score, blank question | 120 | 0 | 49 s | 57 s | 59 s |
+
+150 messages, 150 deliveries, no retry. Answers to the same problem always got the same score.
+
+**The queue is the bottleneck, not the model.** A blank answer needs no AI, yet waited 49 s. Only 14 of 150 questions were
+finished 35 s after the first submit. Cloudflare reports an average consumer concurrency of 0.4 in the first minute and
+19 in the second, while the consumer takes one message per invocation (`max_batch_size: 1`). The projection in section 2,
+which assumed many consumers from the start, was too optimistic.
+
+Not changed yet, in order of value: score blank answers at submit without the queue; take several messages per batch and
+grade them in parallel.
 
 ## Reproduce
 
