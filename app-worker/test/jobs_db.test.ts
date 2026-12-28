@@ -37,10 +37,10 @@ describe("grading jobs", () => {
     const a = await newAttempt("je1", "Job Three");
     const sid = await insertSubmissionWithJob(env.DB, { attemptId: a.attempt_id, problemId: "jp", code: "x" });
     await setJobStatus(env.DB, sid, "grading", { bumpAttempts: true });
-    await setJobStatus(env.DB, sid, "done", { auditKey: `audit/${sid}.json` });
-    expect(await getJob(env.DB, sid)).toMatchObject({ status: "done", attempts: 1, audit_key: `audit/${sid}.json` });
     await setJobStatus(env.DB, sid, "failed", { error: "boom" });
     expect((await getJob(env.DB, sid))?.error).toBe("boom");
+    await setJobStatus(env.DB, sid, "done", { auditKey: `audit/${sid}.json` });
+    expect(await getJob(env.DB, sid)).toMatchObject({ status: "done", attempts: 1, audit_key: `audit/${sid}.json` });
   });
 
   it("an unknown status is rejected by the database", async () => {
@@ -78,6 +78,33 @@ describe("batch insert", () => {
     await insertSubmissionWithJob(env.DB, { attemptId: a.attempt_id, problemId: "jp2", code: "old" });
     await expect(insertSubmissionsWithJobs(env.DB, { attemptId: a.attempt_id, items: [{ problemId: "jp", code: "a" }, { problemId: "jp2", code: "b" }] })).rejects.toBeInstanceOf(AlreadySubmitted);
     expect(await rows(a.attempt_id)).toEqual({ s: 1, j: 1 }); // only the earlier one: nothing from the failed batch
+  });
+
+  const ZERO = { final_score_0_to_100: 0, sub_scores_0_to_1: {}, execution_result: { pass_count: 0, total: 1, status: "ran" }, check_details: null, feedback: null };
+  const revisions = async () => (await env.DB.prepare("SELECT count(*) AS n FROM score_revisions").first<{ n: number }>())!.n;
+
+  it("a blank item is stored graded, and a conflict leaves no score behind", async () => {
+    const a = await newAttempt("je1", "Batch Three");
+    const items = [{ problemId: "jp", code: "c", result: ZERO }];
+    const before = await revisions();
+    const [sid] = await insertSubmissionsWithJobs(env.DB, { attemptId: a.attempt_id, items });
+    expect(await getJob(env.DB, sid)).toMatchObject({ status: "done", audit_key: null });
+    await expect(insertSubmissionsWithJobs(env.DB, { attemptId: a.attempt_id, items })).rejects.toBeInstanceOf(AlreadySubmitted);
+    expect(await revisions()).toBe(before + 1);
+  });
+
+  it("a score that cannot be stored rolls back the submissions and jobs too", async () => {
+    const a = await newAttempt("je1", "Batch Four");
+    const broken = { ...ZERO, final_score_0_to_100: null as unknown as number }; // violates NOT NULL
+    await expect(insertSubmissionsWithJobs(env.DB, { attemptId: a.attempt_id, items: [{ problemId: "jp2", code: "x" }, { problemId: "jp", code: "c", result: broken }] })).rejects.toThrow();
+    expect(await rows(a.attempt_id)).toEqual({ s: 0, j: 0 });
+  });
+
+  it("a finished job keeps its status when a duplicate delivery reports later", async () => {
+    const a = await newAttempt("je1", "Batch Five");
+    const [sid] = await insertSubmissionsWithJobs(env.DB, { attemptId: a.attempt_id, items: [{ problemId: "jp", code: "c", result: ZERO }] });
+    for (const late of ["grading", "queued", "failed"] as const) await setJobStatus(env.DB, sid, late, { error: "late" });
+    expect(await getJob(env.DB, sid)).toMatchObject({ status: "done", error: null });
   });
 });
 

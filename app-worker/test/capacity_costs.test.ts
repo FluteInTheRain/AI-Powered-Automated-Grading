@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import wrangler from "../wrangler.jsonc?raw";
 import { client, countingDb, drain, fakeGrader, fakeQueue, jsonRes } from "./helpers";
 
 // Pins the per-request costs that docs/load-test.md builds its capacity model on, for an exam of 5 questions.
@@ -54,5 +55,37 @@ describe("per-request costs of a 5-question exam", () => {
 
     console.log(`[capacity] D1 statements: start=${started.queries} submit=${submitted.queries} status=${polled.queries} grade=${perMessage}/message`);
     for (const n of [started.queries, submitted.queries, polled.queries, perMessage]) expect(n).toBeLessThan(50);
+    // One invocation grades a whole batch, so its cost is the per-message cost times the batch size.
+    const batchSize = Number(/"max_batch_size":\s*(\d+)/.exec(wrangler)![1]);
+    expect(perMessage * batchSize).toBeLessThan(50);
+  });
+
+  it("the largest exam (20 questions), half of it blank, still fits one submit", async () => {
+    const big = Array.from({ length: 20 }, (_, i) => `bank:big${i}`);
+    for (const id of big) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO problems (id, owner_teacher_id, visibility, statement, func_name, param_names, rubric," +
+          " reference_solution, test_cases, starter_code, created_at) VALUES (?, NULL, 'system', 'st', 'f','[\"x\"]',?,'ref',?,'def f(x): pass','2026-01-01T00:00:00Z')",
+      ).bind(id, RUBRIC, CASES).run();
+    }
+    const queue20 = fakeQueue();
+    const counted = countingDb(env.DB);
+    const plain = client(grader.binding, undefined, undefined, { GRADING_QUEUE: queue20.binding });
+    const token = (await plain("POST", "/api/teacher/exams", { as: "cap@x.com", body: { title: "Big", questions: big.map((p) => ({ problem_id: p, weight: 1 })) } })).json.student_token;
+    const attempt = (await plain("POST", `/api/exam/${token}/attempts`, { body: { student_name: "Big" } })).json.attempt_id;
+    const answered = big.filter((_, i) => i % 2 === 1);
+    const res = await client(grader.binding, undefined, counted.db, { GRADING_QUEUE: queue20.binding })(
+      "POST", `/api/exam/${token}/attempts/${attempt}/submit`, { body: { answers: Object.fromEntries(answered.map((p) => [p, "def f(x): return x"])) } });
+    expect(res.status).toBe(202);
+    expect(counted.count()).toBeLessThan(50);
+    const { results } = await env.DB.prepare(
+      "SELECT s.id, s.problem_id, j.status, (SELECT count(*) FROM score_revisions r WHERE r.submission_id = s.id AND r.score = 0) AS zeros" +
+        " FROM submissions s JOIN grading_jobs j ON j.submission_id = s.id WHERE s.attempt_id = ?").bind(attempt).all<any>();
+    expect(results).toHaveLength(20);
+    for (const r of results) {
+      expect([r.status, r.zeros]).toEqual(answered.includes(r.problem_id) ? ["queued", 0] : ["done", 1]);
+    }
+    const queued = results.filter((r) => r.status === "queued").map((r) => r.id).sort();
+    expect(queue20.sent.map((m) => m.submission_id).sort()).toEqual(queued);
   });
 });

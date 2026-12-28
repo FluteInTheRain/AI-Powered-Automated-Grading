@@ -226,8 +226,56 @@ finished 35 s after the first submit. Cloudflare reports an average consumer con
 19 in the second, while the consumer takes one message per invocation (`max_batch_size: 1`). The projection in section 2,
 which assumed many consumers from the start, was too optimistic.
 
-Not changed yet, in order of value: score blank answers at submit without the queue; take several messages per batch and
-grade them in parallel.
+Section 8 is the fix.
+
+## 8. Fixing the wait: before and after
+
+Two changes in `app-worker`:
+
+1. A blank answer is scored zero inside the submit request, in the same D1 batch. It never enters the queue.
+2. The queue consumer takes up to 5 messages per invocation (`max_batch_size`), waits at most 1 s to fill a batch, and
+   grades them at the same time. A fault in one message retries that message only, and a finished job can no longer be
+   turned back to queued or failed by a duplicate delivery.
+
+### How it was measured
+
+The same script played the same class of 30 (section 7) against the old and the new code, side by side on one laptop with
+`wrangler dev --local` and a fake grader that takes 3 s per answer. The local queue runs one consumer at a time, which
+exaggerates the gain from batching. Read these as "the change works", not as production times.
+
+| Local, fake grader at 3 s | Before | After |
+|---|---|---|
+| Wait for an answered question, p50 | 44.2 s | 6.0 s |
+| Wait for an answered question, max | 86.4 s | 10.0 s |
+| Wait for a blank question, p50 | 44.2 s | 2.0 s (the first poll) |
+| Queue messages | 150 | 30 |
+| Status polls | 3,303 | 213 |
+| Failed | 0 | 0 |
+
+| Live | Before (2026-12-28) | After |
+|---|---|---|
+| Wait for an answered question, p50 / max | 54 s / 66 s | not measured yet |
+| Wait for a blank question, p50 / max | 49 s / 59 s | not measured yet |
+
+### What to watch
+
+- Batch size 5 is a ceiling, not a guess: one answer costs 7 D1 statements, so 5 cost 35 of the 50 allowed per
+  invocation, and a Worker may have 6 connections waiting for a response. `test/capacity_costs.test.ts` fails if the
+  configured batch size goes over the D1 limit.
+- Grading faster means calling Workers AI faster. 30 students who answer all 5 questions make 600 calls, and the default
+  limit is 300 per minute. This was not tested. Throttled answers would be retried after 30 s and 60 s.
+
+### Measure again
+
+The live run needs the `LOADTEST_KEY` secret, costs about 3,000 Neurons and leaves 30 attempts in the database for good.
+
+```bash
+cd app-worker
+export LOADTEST_KEY=$(openssl rand -hex 32)
+printf %s "$LOADTEST_KEY" | npx wrangler secret put LOADTEST_KEY --name teacher-app
+node ../scripts/live_exam_test.mjs --live      # writes results/live_exam_<UTC time>.json
+npx wrangler secret delete LOADTEST_KEY --name teacher-app   # always, also after a failed run
+```
 
 ## Reproduce
 

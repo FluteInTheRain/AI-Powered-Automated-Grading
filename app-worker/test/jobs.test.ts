@@ -164,4 +164,49 @@ describe("queue consumer", () => {
     expect(flaky.calls.retry).toEqual([{ delaySeconds: 60 }]);
     mode = "ok";
   });
+
+  it("grades the messages of one batch at the same time", async () => {
+    let running = 0, peak = 0;
+    const slow = fakeGrader(async () => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 20));
+      running--;
+      return jsonRes(OK);
+    });
+    const ms = [msg(await newSubmission(), 1), msg(await newSubmission(), 1), msg(await newSubmission(), 1)];
+    await queue(batch(...ms), { ...mkEnv(), GRADER: slow.binding } as Env);
+    expect(peak).toBe(3);
+    expect(ms.map((x) => x.calls.ack)).toEqual([1, 1, 1]);
+  });
+
+  it("a storage fault on one message retries that message only", async () => {
+    mode = "ok";
+    const good = msg(await newSubmission(), 1), bad = msg("boom", 1);
+    const db = new Proxy(env.DB, {
+      get(t, k) {
+        if (k !== "prepare") { const v = (t as any)[k]; return typeof v === "function" ? v.bind(t) : v; }
+        return (sql: string) => {
+          const st = t.prepare(sql);
+          return { bind: (...a: unknown[]) => { if (a[0] === "boom") throw new Error("D1 down"); return st.bind(...a); } };
+        };
+      },
+    }) as D1Database;
+    await queue(batch(bad, good), mkEnv(db));
+    expect([good.calls.ack, good.calls.retry.length]).toEqual([1, 0]);
+    expect(bad.calls).toEqual({ ack: 0, retry: [{ delaySeconds: 30 }] });
+  });
+
+  it("the same submission twice in one batch, one of them failing late, stays done with its score", async () => {
+    const sid = await newSubmission();
+    let n = 0;
+    const split = fakeGrader(async () => {
+      if (++n === 1) return jsonRes(OK);
+      await new Promise((r) => setTimeout(r, 50)); // the duplicate fails after the first one is stored
+      return jsonRes({ detail: KILLED }, 502);
+    });
+    await queue(batch(msg(sid, 1), msg(sid, 1)), { ...mkEnv(), GRADER: split.binding } as Env);
+    expect(n).toBe(2);
+    expect(await getJob(env.DB, sid)).toMatchObject({ status: "done", error: null });
+    expect((await env.DB.prepare("SELECT score FROM score_revisions WHERE submission_id = ?").bind(sid).all<any>()).results).toEqual([{ score: 80 }]);
+  });
 });

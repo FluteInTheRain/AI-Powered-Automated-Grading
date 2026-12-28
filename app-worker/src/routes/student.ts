@@ -9,10 +9,11 @@ import { getJob, insertSubmissionsWithJobs, setJobStatus } from "../db/jobs";
 import type { TestCase } from "../db/problems";
 import { getProblemById } from "../db/problems";
 import type { Env } from "../env";
-import { isPermanentError } from "../jobs";
+import { isBlank, isPermanentError, zeroResult } from "../jobs";
 import { GraderError, runCases, toClientError } from "../grader";
 import { TOO_MANY, allow, clientIp } from "../limits";
 import { LOADTEST_HEADER, hasLoadTestKey } from "../loadtest_key";
+import { recordGrading } from "../metrics";
 import type { TurnstileVerifier } from "../turnstile";
 import type { AppEnv } from "../index";
 
@@ -215,11 +216,13 @@ export function studentRoutes(now: () => Date, verify: TurnstileVerifier): Hono<
     // it is released, and a claim left by a crash expires on its own.
     const stub = attemptStub(c.env, attemptId);
     if (!(await stub.claim("__exam__", now().getTime()))) return c.json({ detail: "A submission is already in progress" }, 409);
-    // A blank or missing answer is stored as the starter code; the queue consumer scores an unchanged starter 0 itself
-    // (no sandbox run, no LLM call).
+    // A blank or missing answer is stored as the starter code and scored zero right here: it needs no sandbox run and no
+    // LLM call, so it must not wait in the queue behind answers that do.
     const items = exam.questions.map((q) => {
       const given = (answers as Record<string, unknown>)[q.problem_id];
-      return { problemId: q.problem_id, code: typeof given === "string" && given.trim() !== "" ? given : q.starter_code };
+      const code = typeof given === "string" && given.trim() !== "" ? given : q.starter_code;
+      if (!isBlank(code, q.starter_code)) return { problemId: q.problem_id, code };
+      return { problemId: q.problem_id, code, result: zeroResult({ rubric: JSON.parse(q.rubric), test_cases: casesOf(q) }, "ran") };
     });
     let ids: string[];
     try {
@@ -229,7 +232,13 @@ export function studentRoutes(now: () => Date, verify: TurnstileVerifier): Hono<
       await stub.release("__exam__");
       throw e;
     }
-    const failure = await enqueue(c, ids);
+    for (const { problemId, result } of items) {
+      if (!result) continue;
+      recordGrading(c.env.METRICS, {
+        outcome: "blank", problemId, model: "", durationMs: 0, score: 0, deliveryAttempt: 0, passCount: 0, total: result.execution_result.total,
+      });
+    }
+    const failure = await enqueue(c, ids.filter((_, i) => !items[i].result));
     if (failure) return failure; // the stored jobs stay queued; /retry re-sends each once it is stuck
     return c.json({ status: "queued", problem_ids: items.map((i) => i.problemId) }, 202);
   });
