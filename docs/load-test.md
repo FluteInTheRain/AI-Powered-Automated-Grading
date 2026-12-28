@@ -252,10 +252,20 @@ exaggerates the gain from batching. Read these as "the change works", not as pro
 | Status polls | 3,303 | 213 |
 | Failed | 0 | 0 |
 
-| Live | Before (2026-12-28) | After |
+Live, both on 2026-12-28, one run each. The second run had 20 answered questions instead of 30, because little of the
+day's AI allowance was left, so the two are close but not identical.
+
+| Live, class of 30 | Before (30 answered) | After (20 answered) |
 |---|---|---|
-| Wait for an answered question, p50 / max | 54 s / 66 s | not measured yet |
-| Wait for a blank question, p50 / max | 49 s / 59 s | not measured yet |
+| Wait for an answered question, p50 / max | 54 s / 66 s | 26 s / 37 s |
+| Wait for a blank question, p50 / max | 49 s / 59 s | 2.4 s / 2.9 s |
+| Submit, p50 / max | 0.61 s / 1.5 s | 0.70 s / 1.4 s |
+| Queue messages | 150 | 20 |
+| Status polls, total / peak per second | 3,263 / 99 | 346 / 55 |
+| Failed | 0 | 0 |
+
+The answered questions still finish in waves, from 7 s to 35 s after the first submit, while one grade takes roughly 5 to
+13 s. The rest is still the queue starting consumers. Part of the gain may come from the smaller number of answers.
 
 ### What to watch
 
@@ -267,7 +277,8 @@ exaggerates the gain from batching. Read these as "the change works", not as pro
 
 ### Measure again
 
-The live run needs the `LOADTEST_KEY` secret, costs about 3,000 Neurons and leaves 30 attempts in the database for good.
+The live run needs the `LOADTEST_KEY` secret, costs up to 3,500 Neurons (about 115 per answered question over five different
+problems; `--real 20` answers fewer) and leaves 30 attempts in the database for good.
 
 ```bash
 cd app-worker

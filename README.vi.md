@@ -369,8 +369,8 @@ chấp nhận khi dùng gói Free nằm trong
   Thao tác hàng đợi, ghi D1 và số request cho phép vài trăm đến vài nghìn học sinh mỗi ngày, nên hạn mức AI là giới
   hạn đầu tiên. Đo trên app thật ngày 2026-12-28, không có request nào lỗi: 50 request web mỗi giây (p95 192 ms),
   20 bài chấm thật cùng lúc (8 đến 13 giây mỗi bài), và một lớp 30 người cùng thi (150 câu, trong đó 30 câu do AI chấm,
-  nộp bài p95 1,2 giây). Sau khi nộp, học sinh chờ điểm khoảng 54 giây vì hàng đợi tăng luồng xử lý chậm; bản sửa mới
-  chỉ được đo ở máy cá nhân. Xem [`docs/load-test.md`](docs/load-test.md) và
+  nộp bài p95 1,2 giây). Lúc đầu học sinh chờ điểm khoảng 54 giây vì hàng đợi tăng luồng xử lý chậm; sau khi sửa,
+  trung vị còn 26 giây (20 câu có AI chấm thay vì 30), và 2,4 giây với câu bỏ trống. Xem [`docs/load-test.md`](docs/load-test.md) và
   [ADR 0009](docs/adr/0009-free-plan-capacity-and-load-test.md) để biết mô hình, các lần chạy và phương án dự phòng.
 - **Gói Free.** Mọi thứ chạy trên gói Free của Cloudflare, nên có giới hạn request, truy vấn và thao tác theo
   ngày, bộ đếm giới hạn tần suất tính theo từng điểm trình và chỉ gần đúng, còn giới hạn số người dùng của Access
