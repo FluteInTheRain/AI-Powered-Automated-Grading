@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { client, countingDb, drain, fakeGrader, fakeQueue, jsonRes } from "./helpers";
+import { client, countingDb, drain, fakeGrader, fakeMetrics, fakeQueue, jsonRes } from "./helpers";
 
 const RUBRIC = JSON.stringify({ correctness: 100 });
 const CASES = JSON.stringify([
@@ -135,18 +135,49 @@ describe("submit the whole exam", () => {
     await finish();
   });
 
-  it("unanswered and empty answers use the starter code", async () => {
+  it("unanswered and empty answers use the starter code and score zero at submit, without the queue or the grader", async () => {
     const { token } = await newExam("s7b@x.com");
     const a = (await start(token)).json;
+    const [sent, calls] = [q.sent.length, grader.calls.length];
     expect((await submitAll(token, a.attempt_id, { "bank:sa": "" })).status).toBe(202);
     const rows = await env.DB.prepare("SELECT problem_id, code FROM submissions WHERE attempt_id = ? ORDER BY problem_id").bind(a.attempt_id).all<any>();
     expect(rows.results).toEqual([{ problem_id: "bank:sa", code: "def f(x): pass" }, { problem_id: "bank:sb", code: "def f(x): pass" }]);
-    const callsBefore = grader.calls.length;
+    expect([q.sent.length, grader.calls.length]).toEqual([sent, calls]);
+    for (const p of ["bank:sa", "bank:sb"]) {
+      expect((await status(token, a.attempt_id, p)).json).toMatchObject({ status: "done", score: 0, tests: { passed: 0, total: 1 }, feedback: null });
+    }
+    expect((await call("GET", `/api/exam/${token}/attempts/by-receipt/${a.receipt_code}`)).json.total).toBe(0);
+  });
+
+  it("a mixed submit queues only the answered question", async () => {
+    const { token } = await newExam("s7c@x.com");
+    const a = (await start(token)).json;
+    const sent = q.sent.length;
+    expect((await submitAll(token, a.attempt_id, { "bank:sa": ANSWERS["bank:sa"] })).json).toEqual({ status: "queued", problem_ids: ["bank:sa", "bank:sb"] });
+    expect(q.sent.length).toBe(sent + 1);
+    expect((await status(token, a.attempt_id, "bank:sa")).json).toEqual({ status: "queued" });
+    expect((await status(token, a.attempt_id, "bank:sb")).json).toMatchObject({ status: "done", score: 0 });
     await finish();
-    // Blank answers are scored zero by the Worker itself: no sandbox run and no LLM call at all.
-    expect(grader.calls.length).toBe(callsBefore);
-    const r = await status(token, a.attempt_id, "bank:sb");
-    expect(r.json).toMatchObject({ status: "done", score: 0 });
+    expect((await status(token, a.attempt_id, "bank:sa")).json).toMatchObject({ status: "done", score: 80 });
+  });
+
+  it("an all-blank submit succeeds while the queue is down, since it sends nothing", async () => {
+    const { token } = await newExam("s7d@x.com");
+    const a = (await start(token)).json;
+    const down = fakeQueue();
+    down.failNext();
+    const c = client(grader.binding, undefined, undefined, { GRADING_QUEUE: down.binding });
+    expect((await submitAll(token, a.attempt_id, {}, c)).status).toBe(202);
+  });
+
+  it("a blank answer uses the exam's own rubric for its zero sub-scores and is counted in the metrics", async () => {
+    const { token } = await newExam("s7e@x.com", { rubric: { correctness: 60, efficiency: 15, code_style: 15, edge_case_handling: 10 } });
+    const a = (await start(token)).json;
+    const m = fakeMetrics();
+    const c = client(grader.binding, undefined, undefined, { GRADING_QUEUE: q.binding, METRICS: m.binding });
+    expect((await submitAll(token, a.attempt_id, {}, c)).status).toBe(202);
+    expect((await status(token, a.attempt_id, "bank:sa")).json.sub_scores).toEqual({ correctness: 0, efficiency: 0, code_style: 0, edge_case_handling: 0 });
+    expect(m.points.map((p) => p.blobs![0])).toEqual(["blank", "blank"]);
   });
 
   it("a second submit is 409 and adds nothing; a concurrent pair has one 202 and one 409", async () => {
@@ -224,6 +255,18 @@ describe("submit the whole exam", () => {
     }
     await finish();
     expect((await status(token, a.attempt_id, "bank:sb")).json.status).toBe("done");
+  });
+
+  it("a mixed submit while the queue is down keeps the blank scored, and only the answered question can be retried", async () => {
+    const { token } = await newExam("s14m@x.com");
+    const a = (await start(token)).json;
+    q.failNext();
+    expect((await submitAll(token, a.attempt_id, { "bank:sa": ANSWERS["bank:sa"] })).status).toBe(503);
+    expect((await status(token, a.attempt_id, "bank:sb")).json).toMatchObject({ status: "done", score: 0 });
+    expect((await at(130_000)("POST", qpath(token, a.attempt_id, "bank:sb", "retry"))).status).toBe(409);
+    expect((await at(130_000)("POST", qpath(token, a.attempt_id, "bank:sa", "retry"))).status).toBe(202);
+    await finish();
+    expect((await status(token, a.attempt_id, "bank:sa")).json).toMatchObject({ status: "done", score: 80 });
   });
 
   it("a storage error after the claim releases it, so the student can submit again", async () => {

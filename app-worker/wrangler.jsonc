@@ -13,9 +13,10 @@
     "run_worker_first": ["/api/*", "/health"]
   },
   // Grading runs in the background: submit stores a job and sends its id here (plan Phase 2).
+  // Consumers start slowly under a burst (docs/load-test.md section 7), so each takes up to 5 answers and grades them at once.
   "queues": {
     "producers": [{ "binding": "GRADING_QUEUE", "queue": "grading-jobs" }],
-    "consumers": [{ "queue": "grading-jobs", "max_batch_size": 1, "max_retries": 3 }]
+    "consumers": [{ "queue": "grading-jobs", "max_batch_size": 5, "max_batch_timeout": 1, "max_retries": 3 }]
   },
   // One object per exam attempt: its clock and the one-submit-at-a-time lock.
   "durable_objects": { "bindings": [{ "name": "ATTEMPT", "class_name": "AttemptDO" }] },

@@ -16,11 +16,14 @@ export const isPermanentError = (error: string | null) => !!error && error.inclu
 /** The student's own code killed the sandbox (or the request was malformed): retrying cannot help. */
 const isPermanent = (e: GraderError) => e.status === 400 || isPermanentError(e.detail);
 
+/** The unchanged starter code counts as no answer. */
+export const isBlank = (code: string, starterCode: string) => code.trim() === starterCode.trim();
+
 /**
  * The result of a question with no verified behaviour: zero on every dimension, as the grader scores code that never
  * runs or passes nothing. Used for a blank answer and for code that kills the sandbox.
  */
-function zeroResult(problem: Problem, status: string): GradeResult {
+export function zeroResult(problem: Pick<Problem, "rubric" | "test_cases">, status: string): GradeResult {
   return {
     final_score_0_to_100: 0,
     sub_scores_0_to_1: Object.fromEntries(Object.keys(problem.rubric).map((k) => [k, 0])),
@@ -49,14 +52,14 @@ async function settle(
         " (SELECT 1 FROM score_revisions WHERE submission_id = ? AND revision = 0)",
     ).bind(crypto.randomUUID().replaceAll("-", ""), submissionId, result.final_score_0_to_100,
       JSON.stringify(result.sub_scores_0_to_1), JSON.stringify(result), now, submissionId),
-    env.DB.prepare("UPDATE grading_jobs SET status = ?, audit_key = ?, error = ?, updated_at = ? WHERE submission_id = ?")
+    env.DB.prepare("UPDATE grading_jobs SET status = ?, audit_key = ?, error = ?, updated_at = ? WHERE submission_id = ? AND status <> 'done'")
       .bind(job.status, key, job.error ?? null, now, submissionId),
   ]);
 }
 
 /**
  * Grades one stored submission. Safe to run more than once for the same id (queues deliver at least once): a finished job
- * returns early. A blank answer (the unchanged starter code) is scored zero here, without a sandbox run or an LLM call.
+ * returns early. Submit already scores blank answers; one that still gets here (queued by an older version) scores zero too.
  */
 export async function processJob(env: Env, submissionId: string, deliveryAttempt: number): Promise<Outcome> {
   const job = await getJob(env.DB, submissionId);
@@ -78,7 +81,7 @@ export async function processJob(env: Env, submissionId: string, deliveryAttempt
 
   await setJobStatus(env.DB, submissionId, "grading", { bumpAttempts: true });
   try {
-    if (submission.code.trim() === problem.starter_code.trim()) {
+    if (isBlank(submission.code, problem.starter_code)) {
       const zero = zeroResult(problem, "ran");
       await settle(env, submissionId, zero, [], { status: "done" });
       emit("blank", () => ({ total: zero.execution_result.total }));
@@ -97,6 +100,7 @@ export async function processJob(env: Env, submissionId: string, deliveryAttempt
     }));
     return "done";
   } catch (e) {
+    console.error(`grading job ${submissionId} failed on delivery ${deliveryAttempt}`, e);
     if (e instanceof GraderError && isPermanent(e)) {
       try {
         // No verified behaviour: score zero (so the exam still gets a total) and keep the failure visible.
@@ -119,11 +123,21 @@ export async function processJob(env: Env, submissionId: string, deliveryAttempt
   }
 }
 
-/** Queue consumer: one message per submission id. */
+/**
+ * Queue consumer: one message per submission id, a batch graded at the same time. Each message settles on its own, so a
+ * fault in one never redelivers (and regrades) the others. The batch size is bounded by the Free plan's 50 D1 queries
+ * per invocation (test/capacity_costs.test.ts) and 6 connections waiting for a response.
+ */
 export async function queue(batch: MessageBatch<{ submission_id: string }>, env: Env): Promise<void> {
-  for (const msg of batch.messages) {
-    const outcome = await processJob(env, msg.body.submission_id, msg.attempts);
+  await Promise.all(batch.messages.map(async (msg) => {
+    let outcome: Outcome;
+    try {
+      outcome = await processJob(env, msg.body.submission_id, msg.attempts);
+    } catch (err) {
+      console.error(`grading job ${msg.body.submission_id} threw, retrying`, err);
+      outcome = "retry";
+    }
     if (outcome === "retry") msg.retry({ delaySeconds: 30 * msg.attempts });
     else msg.ack();
-  }
+  }));
 }

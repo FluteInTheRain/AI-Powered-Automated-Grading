@@ -125,7 +125,7 @@ function Detail({ appeal, onDecided, onConflict }) {
         <summary>Chi tiết kỹ thuật (prompt và phản hồi thô của AI)</summary>
         {appeal.audit === null && (
           <p className="muted">
-            {appeal.audit_read_failed ? 'Chưa đọc được dữ liệu chấm của AI lúc này, thử tải lại trang sau.' : 'Không còn dữ liệu chấm của AI cho bài này.'}
+            {appeal.audit_read_failed ? 'Chưa đọc được dữ liệu chấm của AI lúc này, thử tải lại trang sau.' : 'Không có dữ liệu chấm của AI cho bài này (câu bỏ trống không qua AI).'}
           </p>
         )}
         {appeal.audit?.call_log.map((c, i) => (

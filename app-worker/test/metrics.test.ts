@@ -44,7 +44,10 @@ describe("events from the queue consumer", () => {
   });
 
   it("writes a blank point, with no grader call, for the unchanged starter code", async () => {
+    // Submit scores a blank itself; the consumer still handles one queued by an older version.
     const f = await seedGradedAttempt({ graded: false, code: "def f(x): pass" });
+    await env.DB.prepare("UPDATE grading_jobs SET status = 'queued' WHERE submission_id = ?").bind(f.submissionId).run();
+    f.queue.sent.push({ submission_id: f.submissionId });
     const m = fakeMetrics();
     await drain(f.queue, f.grader.binding, 1, { METRICS: m.binding });
     expect(f.grader.calls).toHaveLength(0);
