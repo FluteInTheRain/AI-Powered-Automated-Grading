@@ -31,6 +31,8 @@ export type Env = {
   DEV_AUTH_BYPASS?: string;
   /** Load test only (scripts/load_test.mjs, local runs). Skips Turnstile on localhost requests; ignored anywhere else. */
   LOADTEST_SKIP_TURNSTILE?: string;
+  /** Secret, set only while scripts/live_exam_test.mjs runs. Skips Turnstile on exams titled "LOADTEST ..." (loadtest_key.ts). */
+  LOADTEST_KEY?: string;
 };
 
 export type Teacher = { id: string; email: string };

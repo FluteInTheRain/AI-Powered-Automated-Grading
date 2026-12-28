@@ -12,6 +12,7 @@ import type { Env } from "../env";
 import { isPermanentError } from "../jobs";
 import { GraderError, runCases, toClientError } from "../grader";
 import { TOO_MANY, allow, clientIp } from "../limits";
+import { LOADTEST_HEADER, hasLoadTestKey } from "../loadtest_key";
 import type { TurnstileVerifier } from "../turnstile";
 import type { AppEnv } from "../index";
 
@@ -124,7 +125,8 @@ export function studentRoutes(now: () => Date, verify: TurnstileVerifier): Hono<
     const name = typeof b?.student_name === "string" ? b.student_name.trim() : "";
     if (!name || name.length > MAX_NAME) return c.json({ detail: "student_name must be 1-100 characters" }, 400);
     if (closed(exam.deadline)) return c.json({ detail: "This exam is closed" }, 403);
-    if (!loadTestSkipsTurnstile(c) && !(await verify(c.env, b?.turnstile_token, c.req.header("CF-Connecting-IP") ?? null))) {
+    const loadTest = loadTestSkipsTurnstile(c) || (await hasLoadTestKey(c.env, c.req.header(LOADTEST_HEADER), exam.title));
+    if (!loadTest && !(await verify(c.env, b?.turnstile_token, c.req.header("CF-Connecting-IP") ?? null))) {
       return c.json({ detail: "Please complete the verification." }, 400);
     }
     let attempt;

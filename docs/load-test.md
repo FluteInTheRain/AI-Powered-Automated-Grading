@@ -4,7 +4,7 @@ Task T7.2. The question: what happens when 30 students submit one exam at the sa
 
 Short answer: the daily Workers AI allowance of 10,000 Neurons is the first limit hit. A 5-question exam costs about 500 Neurons per student, so the app grades about 20 students per day, and a class of 30 does not fit. Everything else (queries, subrequests, queue operations, requests) has at least 30 times more room.
 
-Nothing in this document was measured on the live deployment. No load was sent to any workers.dev URL and no wrangler command touched the live account. The local runs use a fake grader and say nothing about Workers AI, real grading time or Cloudflare's network.
+Sections 1 to 5 were not measured on the live deployment: no load was sent to any workers.dev URL and no wrangler command touched the live account. Section 6 (2026-12-28) is a live run. The local runs use a fake grader and say nothing about Workers AI, real grading time or Cloudflare's network.
 
 ## 1. Capacity model
 
@@ -173,6 +173,38 @@ Not done, on purpose.
 - A way to avoid Turnstile and per-IP limits on staging, such as a staging site key with Cloudflare's test secret, and a client spread over several IPs.
 - Real exam content and a few real grading runs first, to replace the 100 Neurons per question and 5 s latency assumptions with measured ones.
 - Agreement from the account owner before any traffic, since a run also trips Rate Limiting and fills D1.
+
+## 6. Live run, 2026-12-28
+
+`node scripts/live_test.mjs --live`, from one laptop in Vietnam, against the deployed Workers. Design and limits:
+`docs/superpowers/specs/2026-12-28-live-capacity-test-design.md`. No request failed, so the breaking point was not found.
+
+Web load on `teacher-app` (a third each: page, `/health`, exam read with an unknown token, which costs one D1 query):
+
+| Requests per second | Requests | Failed | p50 | p95 | max |
+|---|---|---|---|---|---|
+| 5 | 200 | 0 | 96 ms | 335 ms | 488 ms |
+| 20 | 1,200 | 0 | 88 ms | 184 ms | 703 ms |
+| 50 | 3,000 | 0 | 94 ms | 192 ms | 445 ms |
+
+Real grading on `grading` (public submit route, same correct `two_sum` answer each time, real sandbox and Workers AI):
+
+| Submissions at once | Failed | p50 | max | Score |
+|---|---|---|---|---|
+| 1 | 0 | 9.6 s | 9.6 s | 97.5 |
+| 5 | 0 | 11.0 s | 13.0 s | 97.5 for all |
+| 10 | 0 | 9.0 s | 11.5 s | 97.5 for all |
+| 20 | 0 | 8.4 s | 12.7 s | 97.5 for all |
+
+- Grading takes about 8 to 13 s, not the 5 s assumed in section 2, and does not slow down up to 20 at once.
+- All 36 submissions got the same score and sub-scores, also under load.
+- Neurons: about 100 per graded question (3,598 for the 142 of 144 calls Cloudflare had counted when read). This
+  confirms the estimate in section 1 and the ceiling of about 100 graded questions a day.
+- CPU of `grading`: 93 ms at the median and 553 ms at p99, over the documented 10 ms, with no request cut off.
+
+Not covered: the queue and submit path of `teacher-app` (Turnstile), more than 20 grades at once, other problems or
+wrong answers, an empty AI allowance, and long runs. The 144 AI calls stayed under 300 per minute, so throttling was not
+tested.
 
 ## Reproduce
 
